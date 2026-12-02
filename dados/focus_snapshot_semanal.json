@@ -1,0 +1,26 @@
+{
+  "gerado_em": "2026-11-30T13:59:25.526621-03:00",
+  "data_referencia": "2026-11-30",
+  "indicadores": [
+    {
+      "indicador_api": "IPCA",
+      "ano1_mediana": 5.1715,
+      "ano2_mediana": 5.1885
+    },
+    {
+      "indicador_api": "Selic",
+      "ano1_mediana": 13.75,
+      "ano2_mediana": 13.0
+    },
+    {
+      "indicador_api": "PIB Total",
+      "ano1_mediana": 1.6952,
+      "ano2_mediana": 0.8988
+    },
+    {
+      "indicador_api": "Câmbio",
+      "ano1_mediana": 5.6,
+      "ano2_mediana": 5.5
+    }
+  ]
+}

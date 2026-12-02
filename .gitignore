@@ -1,0 +1,4 @@
+config.json
+saida/
+__pycache__/
+*_resultado.json

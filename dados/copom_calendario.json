@@ -1,0 +1,48 @@
+{
+  "_comentario": "Calendario de reunioes do Copom. 'reunioes_passadas' e o historico ja confirmado (usado pro grafico de degrau - sempre os ultimos 5). 'proximas_reunioes' sao as datas oficiais publicadas pelo Banco Central (2026 e 2027 ja divulgados) ainda sem decisao registrada aqui. O fetch_meta_selic.py move a reuniao de 'proximas_reunioes' pra 'reunioes_passadas' assim que encontra o valor publicado na API do BCB (SGS serie 432) pra data seguinte a reuniao. Precisa ser atualizado com o calendario novo quando o BCB divulgar 2028.",
+  "reunioes_passadas": [
+    {
+      "data": "2025-12-10",
+      "valor": 15.0
+    },
+    {
+      "data": "2026-01-28",
+      "valor": 15.0
+    },
+    {
+      "data": "2026-03-18",
+      "valor": 14.75
+    },
+    {
+      "data": "2026-04-29",
+      "valor": 14.5
+    },
+    {
+      "data": "2026-06-17",
+      "valor": 14.25
+    },
+    {
+      "data": "2026-08-05",
+      "valor": 14.0
+    },
+    {
+      "data": "2026-09-16",
+      "valor": 13.75
+    },
+    {
+      "data": "2026-11-04",
+      "valor": 13.75
+    }
+  ],
+  "proximas_reunioes": [
+    "2026-12-09",
+    "2027-01-27",
+    "2027-03-17",
+    "2027-04-28",
+    "2027-06-16",
+    "2027-08-04",
+    "2027-09-22",
+    "2027-10-27",
+    "2027-12-08"
+  ]
+}
