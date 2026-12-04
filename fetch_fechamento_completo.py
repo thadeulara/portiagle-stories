@@ -69,6 +69,8 @@ import urllib.parse
 from datetime import datetime, date
 from zoneinfo import ZoneInfo
 
+import dolar_comercial
+
 # ---------------------------------------------------------------------------
 # CONFIG
 # ---------------------------------------------------------------------------
@@ -362,11 +364,46 @@ def fetch_ptax_crosscheck():
         "ok": True,
         "data_br": ultimo.get("data"),
         "valor": ultimo.get("valor"),
+        "ultimos": data,
     })
     if ultimo.get("data"):
         check_date_trava_br_string("Dólar (cross-check BCB/PTAX)", ultimo["data"])
 
     return resultado
+
+
+# ---------------------------------------------------------------------------
+# Campo 4: Dólar comercial de fechamento (substitui a PTAX da brapi na arte)
+# ---------------------------------------------------------------------------
+
+def aplicar_dolar_comercial(report):
+    """A cotação USDBRL da brapi é a PTAX do BC (~13h). Aqui buscamos o dólar
+    comercial das 17h (ver dolar_comercial.py). Se der certo, ele vira o campo
+    "dolar" da arte e a PTAX da brapi fica guardada em "dolar_ptax_brapi". Se
+    falhar, a arte segue com a PTAX e o rótulo muda para "DÓLAR PTAX"."""
+    campos = report["campos"]
+    ptax_brapi = campos["dolar"]
+    ptax_brapi["tipo"] = "ptax"
+    ptax_bcb = campos.get("dolar_ptax_crosscheck") or {}
+    try:
+        ptax_hoje = float(ptax_bcb.get("valor")) if ptax_bcb.get("ok") else None
+    except (TypeError, ValueError):
+        ptax_hoje = None
+    datas = dolar_comercial.datas_ptax_de(ptax_bcb.get("ultimos"))
+
+    chart, origem = dolar_comercial.baixar_grafico()
+    if chart is None:
+        WARNINGS.append(f"[DOLAR] Dólar comercial indisponível ({origem}); arte usa a PTAX com rótulo DÓLAR PTAX.")
+        return
+    com = dolar_comercial.calcular(chart, TODAY_BR, datas, ptax_hoje)
+    com["url"] = origem
+    com["capturado_em"] = datetime.now(TZ_BR).isoformat()
+    if not com.get("ok"):
+        WARNINGS.append(f"[DOLAR] Dólar comercial descartado ({com.get('erro')}); arte usa a PTAX com rótulo DÓLAR PTAX.")
+        campos["dolar_comercial_falhou"] = com
+        return
+    campos["dolar_ptax_brapi"] = ptax_brapi
+    campos["dolar"] = com
 
 
 # ---------------------------------------------------------------------------
@@ -482,6 +519,7 @@ def main():
     report["campos"]["sp500"] = fetch_simple_field("S&P 500", "^GSPC", "USD")
     report["campos"]["dolar"] = fetch_simple_field("Dólar (USD/BRL)", "USDBRL=X", "BRL")
     report["campos"]["dolar_ptax_crosscheck"] = fetch_ptax_crosscheck()
+    aplicar_dolar_comercial(report)
     report["campos"]["bitcoin"] = fetch_simple_field("Bitcoin (BTC/USD)", "BTC-USD", "USD")
     report["campos"]["altas_baixas"] = fetch_altas_baixas()
 
@@ -497,6 +535,8 @@ def main():
         print(f"  Fonte: {campo['fonte']} ({campo['url']})")
         print(f"  Capturado em: {campo['capturado_em']}")
         print(f"  Data/hora do dado (BR): {campo.get('data_mercado_br')} {campo.get('hora_mercado_br')}")
+        if campo.get("tipo"):
+            print(f"  Tipo: {campo['tipo']}" + (f" (base {campo['base_anterior']} em {campo['data_base']} {campo['hora_base']})" if campo.get("base_anterior") else ""))
 
     print("--- 1. IBOVESPA ---")
     fmt_simple("IBOVESPA", report["campos"]["ibovespa"])

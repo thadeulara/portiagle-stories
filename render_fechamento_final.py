@@ -151,7 +151,7 @@ def build_image(data_json, out_path):
     indices = [
         ("IBOVESPA", fmt_thousands_int(ibov["preco"]), fmt_pct(ibov["variacao_pct"]), ibov["variacao_pct"] >= 0),
         ("S&P 500", fmt_thousands_int(sp500["preco"]), fmt_pct(sp500["variacao_pct"]), sp500["variacao_pct"] >= 0),
-        ("DÓLAR", fmt_price_brl(dolar["preco"]), fmt_pct(dolar["variacao_pct"]), dolar["variacao_pct"] >= 0),
+        ("DÓLAR" if dolar.get("tipo") == "comercial" else "DÓLAR PTAX", fmt_price_brl(dolar["preco"]), fmt_pct(dolar["variacao_pct"]), dolar["variacao_pct"] >= 0),
         ("BITCOIN (24/7)", f'US$ {fmt_thousands_int(btc["preco"])}', fmt_pct(btc["variacao_pct"]), btc["variacao_pct"] >= 0),
     ]
     altas = [(r["ticker"], fmt_price_brl(r["preco"]), fmt_pct(r["variacao_pct"])) for r in altas_raw]
