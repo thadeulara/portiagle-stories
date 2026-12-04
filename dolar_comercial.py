@@ -41,17 +41,66 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
 
-def baixar_grafico(timeout=20):
-    """Tenta os hosts do Yahoo em ordem. Retorna (json, url) ou (None, erro)."""
-    ultimo_erro = None
+def ler_grafico_arquivo(caminho):
+    """Le o grafico do Yahoo salvo em arquivo (plano B da rotina).
+
+    Aceita o JSON do Yahoo puro ({"chart": ...}) ou o JSON que a ferramenta
+    de raspagem devolve, com o texto da pagina em "rawHtml"/"html"/"markdown".
+    Retorna (json, origem) ou (None, erro).
+    """
+    if not caminho:
+        return None, "sem arquivo de reserva (DOLAR_GRAFICO_JSON vazio)"
+    try:
+        texto = open(caminho, encoding="utf-8").read()
+    except OSError as e:
+        return None, f"arquivo de reserva ilegivel: {e}"
+    candidatos = [texto]
+    try:
+        obj = json.loads(texto)
+        if isinstance(obj, dict) and "chart" in obj:
+            return obj, f"arquivo {caminho}"
+        if isinstance(obj, dict):
+            for k in ("rawHtml", "html", "markdown", "content", "text"):
+                if isinstance(obj.get(k), str):
+                    candidatos.insert(0, obj[k])
+    except ValueError:
+        pass
+    for t in candidatos:
+        i = t.find('{"chart"')
+        if i < 0:
+            continue
+        try:
+            obj, _ = json.JSONDecoder().raw_decode(t[i:])
+            return obj, f"arquivo {caminho}"
+        except ValueError:
+            continue
+    return None, f"arquivo de reserva sem grafico do Yahoo ({caminho})"
+
+
+def baixar_grafico(timeout=20, arquivo_reserva=None):
+    """Tenta os hosts do Yahoo em ordem e, se falharem, o arquivo de reserva.
+
+    Retorna (json, origem, erros): erros lista cada tentativa que falhou.
+    """
+    erros = []
     for url in YAHOO_URLS:
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8")), url
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError) as e:
-            ultimo_erro = f"{url}: {e}"
-    return None, ultimo_erro
+                obj = json.loads(resp.read().decode("utf-8"))
+            if not (obj.get("chart") or {}).get("result"):
+                raise ValueError(f"resposta sem dados: {str(obj)[:200]}")
+            return obj, url, erros
+        except urllib.error.HTTPError as e:
+            erros.append(f"{url}: HTTP {e.code} {e.reason}")
+        except Exception as e:  # rede, proxy, SSL, JSON
+            erros.append(f"{url}: {type(e).__name__}: {e}")
+    if arquivo_reserva:
+        obj, origem = ler_grafico_arquivo(arquivo_reserva)
+        if obj is not None:
+            return obj, origem, erros
+        erros.append(origem)
+    return None, None, erros
 
 
 def _barras(chart):
@@ -138,4 +187,42 @@ def datas_ptax_de(ptax_lista):
             out.append(date(int(y), int(m), int(d)))
         except Exception:
             continue
+    return sorted(out)
+
+
+# ---------------------------------------------------------------------------
+# Dias uteis sem depender do BCB (reserva quando a PTAX do BCB nao vem)
+# ---------------------------------------------------------------------------
+
+def _pascoa(ano):
+    a = ano % 19
+    b, c = divmod(ano, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mes, dia = divmod(h + l - 7 * m + 114, 31)
+    return date(ano, mes, dia + 1)
+
+
+def feriados_nacionais(ano):
+    """Feriados nacionais em que nao ha PTAX nem mercado de cambio no Brasil."""
+    p = _pascoa(ano)
+    fixos = [(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (11, 20), (12, 25)]
+    moveis = [p - timedelta(days=48), p - timedelta(days=47),  # Carnaval (seg, ter)
+              p - timedelta(days=2),                           # Sexta-feira Santa
+              p + timedelta(days=60)]                          # Corpus Christi
+    return {date(ano, m, d) for m, d in fixos} | set(moveis)
+
+
+def dias_uteis_calendario(hoje, n=10):
+    """Os n dias uteis ate hoje (inclusive), pelo calendario de feriados nacionais."""
+    out, d = [], hoje
+    while len(out) < n:
+        if d.weekday() < 5 and d not in feriados_nacionais(d.year):
+            out.append(d)
+        d -= timedelta(days=1)
     return sorted(out)

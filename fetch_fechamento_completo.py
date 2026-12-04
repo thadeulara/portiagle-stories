@@ -390,10 +390,17 @@ def aplicar_dolar_comercial(report):
     except (TypeError, ValueError):
         ptax_hoje = None
     datas = dolar_comercial.datas_ptax_de(ptax_bcb.get("ultimos"))
+    if not datas:
+        # Sem a PTAX do BCB, o dia util anterior sai do calendario de feriados.
+        datas = dolar_comercial.dias_uteis_calendario(TODAY_BR)
+        WARNINGS.append("[DOLAR] PTAX do BCB indisponível; dia útil anterior tirado do calendário de feriados.")
 
-    chart, origem = dolar_comercial.baixar_grafico()
+    reserva = os.environ.get("DOLAR_GRAFICO_JSON", "").strip() or None
+    chart, origem, erros = dolar_comercial.baixar_grafico(arquivo_reserva=reserva)
+    if erros:
+        WARNINGS.append("[DOLAR] Tentativas que falharam: " + " | ".join(erros)[:600])
     if chart is None:
-        WARNINGS.append(f"[DOLAR] Dólar comercial indisponível ({origem}); arte usa a PTAX com rótulo DÓLAR PTAX.")
+        WARNINGS.append("[DOLAR] Dólar comercial indisponível; arte usa a PTAX com rótulo DÓLAR PTAX.")
         return
     com = dolar_comercial.calcular(chart, TODAY_BR, datas, ptax_hoje)
     com["url"] = origem
