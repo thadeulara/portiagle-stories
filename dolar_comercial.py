@@ -65,6 +65,8 @@ def ler_grafico_arquivo(caminho):
                     candidatos.insert(0, obj[k])
     except ValueError:
         pass
+    if '{\\"chart\\"' in texto:  # texto copiado ainda com aspas escapadas
+        candidatos.append(texto.replace('\\"', '"'))
     for t in candidatos:
         i = t.find('{"chart"')
         if i < 0:
