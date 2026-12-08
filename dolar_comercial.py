@@ -103,22 +103,55 @@ def baixar_grafico(timeout=20, arquivo_reserva=None):
     return None, None, erros
 
 
+def _granularidade_min(chart):
+    """Tamanho da barra do grafico em minutos (1m, 5m, 30m, 1h...)."""
+    g = str(chart["chart"]["result"][0].get("meta", {}).get("dataGranularity", "1m"))
+    try:
+        if g.endswith("m"):
+            return int(g[:-1])
+        if g.endswith("h"):
+            return int(g[:-1]) * 60
+    except ValueError:
+        pass
+    return 1
+
+
 def _barras(chart):
+    """[(inicio da barra, fechamento, abertura)] em horario de Brasilia."""
     r = chart["chart"]["result"][0]
-    closes = r["indicators"]["quote"][0]["close"]
+    q = r["indicators"]["quote"][0]
+    closes = q["close"]
+    opens = q.get("open") or [None] * len(closes)
     out = []
-    for ts, c in zip(r["timestamp"], closes):
+    for ts, c, o in zip(r["timestamp"], closes, opens):
         if c is None:
             continue
-        out.append((datetime.fromtimestamp(ts, TZ_BR), float(c)))
+        out.append((datetime.fromtimestamp(ts, TZ_BR), float(c),
+                    float(o) if o is not None else None))
     return out
 
 
-def fechamento_do_dia(barras, dia):
-    """Fechamento da barra das 17:00 do dia; se faltar, a ultima entre 16:50 e 17:00."""
+def fechamento_do_dia(barras, dia, granularidade_min=1):
+    """Cotacao das 17:00 do dia.
+
+    Barras de ate 5 min: fechamento da barra das 17:00; se faltar, a ultima
+    entre 16:50 e 17:00 (regra conferida contra a InfoMoney).
+    Barras maiores (15 min, 30 min, 1 h), usadas quando a rotina so consegue um
+    grafico menor: abertura da barra que comeca as 17:00 (primeiro negocio
+    das 17h); se faltar, o fechamento da barra que termina as 17:00.
+    """
     alvo = datetime.combine(dia, HORA_FECHAMENTO, TZ_BR)
+    if granularidade_min > 5:
+        for dt, c, o in barras:
+            if dt == alvo and o is not None:
+                return o, dt
+        inicio = alvo - timedelta(minutes=granularidade_min)
+        antes = [(dt, c) for dt, c, _ in barras if inicio <= dt < alvo]
+        if antes:
+            return antes[-1][1], alvo
+        return None, None
     inicio = alvo - timedelta(minutes=JANELA_FALLBACK_MIN)
-    candidatas = [(dt, c) for dt, c in barras if inicio <= dt <= alvo]
+    candidatas = [(dt, c) for dt, c, _ in barras if inicio <= dt <= alvo]
     if not candidatas:
         return None, None
     exata = [x for x in candidatas if x[0] == alvo]
@@ -138,6 +171,7 @@ def calcular(chart, hoje, datas_ptax, ptax_hoje=None):
            "moeda": "BRL"}
     try:
         barras = _barras(chart)
+        gran = _granularidade_min(chart)
     except Exception as e:
         res["erro"] = f"grafico ilegivel: {e}"
         return res
@@ -148,8 +182,8 @@ def calcular(chart, hoje, datas_ptax, ptax_hoje=None):
         return res
     dia_ant = anteriores[-1]
 
-    preco, dt = fechamento_do_dia(barras, hoje)
-    base, dt_base = fechamento_do_dia(barras, dia_ant)
+    preco, dt = fechamento_do_dia(barras, hoje, gran)
+    base, dt_base = fechamento_do_dia(barras, dia_ant, gran)
     if preco is None:
         res["erro"] = f"sem cotacao perto das 17:00 de {hoje.isoformat()}"
         return res
@@ -164,6 +198,10 @@ def calcular(chart, hoje, datas_ptax, ptax_hoje=None):
                            f"(limite {DESVIO_MAX_PTAX:.0%})")
             return res
 
+    if gran > 5:
+        res["fonte"] = f"Yahoo Finance BRL=X, abertura da barra de {gran} min das 17:00"
+    elif gran > 1:
+        res["fonte"] = f"Yahoo Finance BRL=X, barra de {gran} min das 17:00"
     res.update({
         "ok": True,
         "preco": round(preco, 4),
